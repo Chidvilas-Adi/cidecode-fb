@@ -83,6 +83,94 @@ export default function CodeAnalysisTab({ staticResult }) {
         </table>
       </div>
 
+      {staticResult.secrets && staticResult.secrets.length > 0 && (
+        <div>
+          <h3 className="mb-3 font-mono text-xs uppercase tracking-widest text-alarm">
+            Hardcoded Secrets Identified ({staticResult.secrets.length})
+          </h3>
+          <table className="data-table w-full">
+            <thead>
+              <tr>
+                <th>Secret Type</th>
+                <th>Masked Value</th>
+                <th>Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {staticResult.secrets.map((s, i) => (
+                <tr key={i}>
+                  <td className="font-semibold text-alarm">{s.secret_type}</td>
+                  <td className="break-all font-mono text-xs">{s.value}</td>
+                  <td className="text-muted">{s.source}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {staticResult.owasp_findings && staticResult.owasp_findings.length > 0 && (
+        <div>
+          <h3 className="mb-3 font-mono text-xs uppercase tracking-widest text-muted">
+            OWASP Mobile Top 10 Compliance Status
+          </h3>
+          <div className="grid grid-cols-2 gap-4">
+            {staticResult.owasp_findings.map((f, i) => (
+              <div key={i} className="panel p-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold text-ink">{f.category_id}: {f.category_name}</span>
+                  <span className={`px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded ${
+                    f.status === "COMPLIANT" ? "bg-tier-benign/20 text-tier-benign" : "bg-tier-critical/20 text-tier-critical"
+                  }`}>
+                    {f.status}
+                  </span>
+                </div>
+                <div className="mt-2 text-xs text-muted leading-relaxed">
+                  {f.details}
+                </div>
+                {f.status !== "COMPLIANT" && (
+                  <div className="mt-3 font-mono text-[9px] text-alarm font-bold">
+                    SEVERITY: {f.severity}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {staticResult.dependencies && staticResult.dependencies.length > 0 && (
+        <div>
+          <h3 className="mb-3 font-mono text-xs uppercase tracking-widest text-muted">
+            Third-Party SDKs & Native Libraries ({staticResult.dependencies.length})
+          </h3>
+          <div className="grid grid-cols-2 gap-4">
+            {staticResult.dependencies.map((d, i) => (
+              <div key={i} className="panel p-4 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold text-ink">{d.name}</span>
+                  <span className={`px-2 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider rounded ${
+                    d.vuln_detected ? "bg-tier-high/20 text-tier-high" : "bg-tier-benign/20 text-tier-benign"
+                  }`}>
+                    {d.vuln_detected ? "VULNERABLE" : "SECURE"}
+                  </span>
+                </div>
+                <div className="mt-2 text-xs text-muted">
+                  <span className="font-semibold">Category:</span> {d.category} <br/>
+                  <span className="font-semibold">Detected via:</span> {d.detected_via}
+                </div>
+                {d.vuln_detected && (
+                  <div className="mt-3 border-t border-border/40 pt-2 text-xs text-alarm">
+                    <div className="font-bold font-mono text-[9px] mb-1">SECURITY NOTICE (SEVERITY: {d.severity}):</div>
+                    {d.vuln_details}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {dex.encoded_payloads.length > 0 && (
         <div>
           <h3 className="mb-3 font-mono text-xs uppercase tracking-widest text-muted">

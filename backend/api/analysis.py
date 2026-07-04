@@ -313,6 +313,20 @@ async def get_static_result(analysis_id: str):
              "category": p.category, "matched_strings": p.matched_strings, "severity": p.severity}
             for p in static.india_matches
         ],
+        "secrets": [
+            {"secret_type": s.secret_type, "value": s.value, "source": s.source}
+            for s in static.secrets
+        ],
+        "owasp_findings": [
+            {"category_id": o.category_id, "category_name": o.category_name,
+             "status": o.status, "severity": o.severity, "details": o.details}
+            for o in static.owasp_findings
+        ],
+        "dependencies": [
+            {"name": d.name, "category": d.category, "detected_via": d.detected_via,
+             "vuln_detected": d.vuln_detected, "vuln_details": d.vuln_details, "severity": d.severity}
+            for d in static.dependencies
+        ],
         "iocs": [ioc.model_dump() for ioc in static.iocs],
         "risk_score": static.risk_score.model_dump() if static.risk_score else None,
         "permission_score": static.permission_score,

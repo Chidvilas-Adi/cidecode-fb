@@ -21,6 +21,9 @@ from core.static.certificate_parser import parse_certificate, CertificateResult
 from core.static.yara_scanner import scan_with_yara, YARAScanResult
 from core.static.india_patterns import IndiaPatternsEngine
 from core.static.ml_classifier import MLClassifier, FEATURE_NAMES
+from core.static.secrets_scanner import scan_for_secrets, SecretMatch
+from core.static.owasp_checker import run_owasp_check, OWASPFinding
+from core.static.dependency_scanner import scan_dependencies, DependencyMatch
 from models.ioc import IOC, IOCType, IndiaPatternMatch, YARAMatch
 from models.risk_score import RiskScore, RiskTier, SCORE_COMPONENTS
 from utils.logger import get_logger
@@ -47,6 +50,9 @@ class StaticTriageResult:
     cert: Optional[CertificateResult] = None
     yara: Optional[YARAScanResult] = None
     india_matches: List[IndiaPatternMatch] = field(default_factory=list)
+    secrets: List[SecretMatch] = field(default_factory=list)
+    owasp_findings: List[OWASPFinding] = field(default_factory=list)
+    dependencies: List[DependencyMatch] = field(default_factory=list)
     iocs: List[IOC] = field(default_factory=list)
     risk_score: Optional[RiskScore] = None
     feature_vector: List[float] = field(default_factory=list)
@@ -115,6 +121,25 @@ async def run_static_triage(apk_path: Path, work_dir: Path) -> StaticTriageResul
         corpus_parts.append(result.manifest.raw_xml)
     result.india_matches = _pattern_engine.scan_strings_list(corpus_parts)
 
+    # ── 1m. Hardcoded Secrets Scan ──────────────────────────────────────
+    logger.info("Stage 1m: Hardcoded Secrets Scan")
+    secrets_strings = []
+    if result.dex:
+        secrets_strings.extend(result.dex.all_strings)
+    if result.manifest:
+        secrets_strings.append(result.manifest.raw_xml)
+    result.secrets = scan_for_secrets(secrets_strings, "dex_and_manifest")
+
+    # ── 1n. OWASP Mobile Top 10 Checker ─────────────────────────────────
+    logger.info("Stage 1n: OWASP Compliance Audit")
+    result.owasp_findings = run_owasp_check(result)
+
+    # ── 1o. Dependency Scanner ──────────────────────────────────────────
+    logger.info("Stage 1o: Dependency Scan")
+    classes = result.dex.class_names if result.dex else []
+    natives = [f.name for f in result.unpack.so_files] if result.unpack else []
+    result.dependencies = scan_dependencies(classes, natives)
+
     # ── 1j. Feature vector ──────────────────────────────────────────────
     result.feature_vector = _build_feature_vector(result)
 
@@ -128,6 +153,16 @@ async def run_static_triage(apk_path: Path, work_dir: Path) -> StaticTriageResul
 
     # ── IOC extraction ──────────────────────────────────────────────────
     result.iocs = _extract_iocs(result)
+    # Add high-confidence secrets to IOC list
+    for secret in result.secrets:
+        result.iocs.append(
+            IOC(
+                ioc_type=IOCType.AES_KEY,  # Reusing AES_KEY to store detected secrets in IOC model
+                value=secret.value,
+                source="secrets_scanner",
+                context=secret.secret_type
+            )
+        )
 
     result.elapsed_seconds = time.time() - start
     log_ram_snapshot("static_triage_end")
